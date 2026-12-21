@@ -1,6 +1,13 @@
 name: First Deployment
 
-on: workflow_dispatch
+on: 
+  workflow_dispatch:
+    inputs:
+      msg:
+        description: 'What msg to echo'
+        required: true
+        type: string
+        default: 'Hello World'
 
 jobs:
   first_depolyment:
@@ -8,4 +15,4 @@ jobs:
     steps:
       - name: print `hello`
         run: |
-          echo "Hello World"
+          echo "Hello World ${{inputs.msg}}"
