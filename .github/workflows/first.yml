@@ -6,11 +6,11 @@ permissions:
 on: 
   workflow_dispatch:
     inputs:
-      msg:
-        description: 'What msg to echo'
+      branch:
+        description: 'branch name'
         required: true
         type: string
-        default: 'Hello World'
+        default: 'main'
 
 jobs:
   first_depolyment:
@@ -18,7 +18,7 @@ jobs:
     steps:
       - name: print `hello`
         run: |
-          echo "Hello World ${{inputs.msg}}"
+          echo "Hello World"
           
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -29,7 +29,7 @@ jobs:
         id: api_id
         shell: bash
         run: |
-          PREFIX="api-deploy/"
+          PREFIX="${{inputs.msg}}/"
 
           # Configure Git identity
           git config user.name "GitHub Actions"
