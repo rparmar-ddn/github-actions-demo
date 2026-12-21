@@ -29,24 +29,21 @@ jobs:
         id: api_id
         shell: bash
         run: |
-          git fetch --tags --force
-
           PREFIX="api-deploy/"
 
+          # Find the highest existing numeric deployment ID.
           LAST_ID=$(git tag -l "${PREFIX}*" |
             sed "s|${PREFIX}||" |
-            grep -E '^[0-9]+$' |
-            sort -n |
-            tail -1)
+            awk '/^[0-9]+$/ { if ($1+0 > max) max=$1+0 } END { print max+0 }')
 
-          LAST_ID=${LAST_ID:-0}
           API_ID=$((LAST_ID + 1))
-
           TAG="${PREFIX}${API_ID}"
 
+          # Create deployment tag.
           git tag -a "$TAG" "$GITHUB_SHA" \
             -m "API deployment ID: ${API_ID}"
 
+          # Push tag to GitHub.
           git push origin "$TAG"
 
           echo "api_id=${API_ID}" >> "$GITHUB_OUTPUT"
