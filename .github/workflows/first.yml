@@ -31,7 +31,11 @@ jobs:
         run: |
           PREFIX="api-deploy/"
 
-          # Find the highest existing numeric deployment ID.
+          # Configure Git identity
+          git config user.name "GitHub Actions"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # Find highest existing deployment ID
           LAST_ID=$(git tag -l "${PREFIX}*" |
             sed "s|${PREFIX}||" |
             awk '/^[0-9]+$/ { if ($1+0 > max) max=$1+0 } END { print max+0 }')
@@ -39,11 +43,11 @@ jobs:
           API_ID=$((LAST_ID + 1))
           TAG="${PREFIX}${API_ID}"
 
-          # Create deployment tag.
+          # Create annotated tag
           git tag -a "$TAG" "$GITHUB_SHA" \
             -m "API deployment ID: ${API_ID}"
 
-          # Push tag to GitHub.
+          # Push tag to GitHub
           git push origin "$TAG"
 
           echo "api_id=${API_ID}" >> "$GITHUB_OUTPUT"
