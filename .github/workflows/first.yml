@@ -16,3 +16,60 @@ jobs:
       - name: print `hello`
         run: |
           echo "Hello World ${{inputs.msg}}"
+      - name: Generate API deployment ID
+        id: api_id
+        shell: bash
+        run: |
+          git fetch --tags --force
+
+          PREFIX="api-deploy/"
+
+          LAST_ID=$(git tag -l "${PREFIX}*" |
+            sed "s|${PREFIX}||" |
+            grep -E '^[0-9]+$' |
+            sort -n |
+            tail -1)
+
+          LAST_ID=${LAST_ID:-0}
+          API_ID=$((LAST_ID + 1))
+
+          TAG="${PREFIX}${API_ID}"
+
+          git tag -a "$TAG" "$GITHUB_SHA" \
+            -m "API deployment ID: ${API_ID}"
+
+          git push origin "$TAG"
+
+          echo "api_id=${API_ID}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          echo "Generated API deployment ID: ${API_ID}"
+
+      - name: Generate deployment summary
+        env:
+          API_ID: ${{ steps.api_id.outputs.api_id }}
+          API_TAG: ${{ steps.api_id.outputs.tag }}
+        run: |
+          echo "## API Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "- API ID: ${API_ID}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Tag: ${API_TAG}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Changes deployed" >> "$GITHUB_STEP_SUMMARY"
+
+          PREVIOUS_TAG=$(git tag -l 'api-deploy/*' |
+            grep -E '^api-deploy/[0-9]+$' |
+            sed 's|api-deploy/||' |
+            sort -n |
+            awk -v id="$API_ID" \
+              '$1 < id { last=$1 } END { if(last) print "api-deploy/"last }')
+
+          if [ -n "$PREVIOUS_TAG" ]; then
+            git log "${PREVIOUS_TAG}..${GITHUB_SHA}" \
+              --pretty=format:"- %s (%h)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            git log -5 --pretty=format:"- %s (%h)" \
+              >> "$GITHUB_STEP_SUMMARY"
+          fi
