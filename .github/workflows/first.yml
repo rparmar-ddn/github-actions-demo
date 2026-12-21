@@ -16,6 +16,12 @@ jobs:
       - name: print `hello`
         run: |
           echo "Hello World ${{inputs.msg}}"
+          
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Generate API deployment ID
         id: api_id
         shell: bash
