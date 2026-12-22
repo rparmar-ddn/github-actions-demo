@@ -1,0 +1,11 @@
+[workspace]
+members = [
+    "calculation",
+    "addition",
+]
+
+[workspace.dependencies]
+addition = { path = "./addition" }
+substraction = { path = "./substraction" }
+
+resolver = "2"

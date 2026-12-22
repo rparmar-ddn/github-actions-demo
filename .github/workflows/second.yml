@@ -1,0 +1,28 @@
+name: Second Deployment
+on: 
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Branch name to deploy'
+        required: true
+        type: string
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+          fetch-depth: 0
+      - name: Cargo build
+        run: cargo build --release
+      - name: Running unittests
+        run: 
+          |
+          echo "Running unittests"
+          cargo test
+      - name: Deploying to server
+        run: |
+          echo "Deploying to server"
+          target/release/gh-action-test
