@@ -3,83 +3,122 @@ name: First Deployment
 permissions:
   contents: write
 
-on: 
+concurrency:
+  group: deployment-${{ inputs.branch }}
+  cancel-in-progress: false
+
+on:
   workflow_dispatch:
     inputs:
       branch:
-        description: 'branch name'
+        description: 'Branch name to deploy'
         required: true
         type: string
         default: 'main'
 
 jobs:
-  first_depolyment:
+  first_deployment:
     runs-on: ubuntu-latest
+
     steps:
-      - name: print `hello`
-        run: |
-          echo "Hello World"
-          
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.branch }}
           fetch-depth: 0
 
       - name: Generate API deployment ID
         id: api_id
         shell: bash
+        env:
+          DEPLOY_BRANCH: ${{ inputs.branch }}
         run: |
-          PREFIX="${{inputs.msg}}/"
+          set -euo pipefail
 
-          # Configure Git identity
+          if [[ -z "$DEPLOY_BRANCH" ]] || \
+             ! git check-ref-format --branch "$DEPLOY_BRANCH"; then
+            echo "::error::Invalid branch name"
+            exit 1
+          fi
+
+          PREFIX="${DEPLOY_BRANCH}/"
+
           git config user.name "GitHub Actions"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # Find highest existing deployment ID
-          LAST_ID=$(git tag -l "${PREFIX}*" |
-            sed "s|${PREFIX}||" |
-            awk '/^[0-9]+$/ { if ($1+0 > max) max=$1+0 } END { print max+0 }')
+          LAST_ID=0
+
+          while IFS= read -r tag; do
+            ID="${tag#"$PREFIX"}"
+
+            if [[ "$ID" =~ ^[0-9]+$ ]] && (( ID > LAST_ID )); then
+              LAST_ID=$ID
+            fi
+          done < <(git tag -l "${PREFIX}*")
 
           API_ID=$((LAST_ID + 1))
           TAG="${PREFIX}${API_ID}"
 
-          # Create annotated tag
-          git tag -a "$TAG" "$GITHUB_SHA" \
-            -m "API deployment ID: ${API_ID}"
-
-          # Push tag to GitHub
-          git push origin "$TAG"
+          DEPLOY_SHA=$(git rev-parse HEAD)
 
           echo "api_id=${API_ID}" >> "$GITHUB_OUTPUT"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "commit=${DEPLOY_SHA}" >> "$GITHUB_OUTPUT"
 
-          echo "Generated API deployment ID: ${API_ID}"
+          echo "Generated API ID: ${API_ID}"
+          echo "Deployment tag: ${TAG}"
+
+      # Add your actual deployment steps here.
+
+      - name: Create and push deployment tag
+        env:
+          API_TAG: ${{ steps.api_id.outputs.tag }}
+          DEPLOY_SHA: ${{ steps.api_id.outputs.commit }}
+        run: |
+          set -euo pipefail
+
+          git tag -a "$API_TAG" "$DEPLOY_SHA" \
+            -m "API deployment: ${API_TAG}"
+
+          git push origin "$API_TAG"
 
       - name: Generate deployment summary
         env:
           API_ID: ${{ steps.api_id.outputs.api_id }}
           API_TAG: ${{ steps.api_id.outputs.tag }}
+          DEPLOY_SHA: ${{ steps.api_id.outputs.commit }}
+          DEPLOY_BRANCH: ${{ inputs.branch }}
         run: |
+          set -euo pipefail
+
           echo "## API Deployment Summary" >> "$GITHUB_STEP_SUMMARY"
           echo "- API ID: ${API_ID}" >> "$GITHUB_STEP_SUMMARY"
           echo "- Tag: ${API_TAG}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Branch: $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: ${DEPLOY_SHA}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: ${DEPLOY_BRANCH}" >> "$GITHUB_STEP_SUMMARY"
 
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "### Changes deployed" >> "$GITHUB_STEP_SUMMARY"
 
-          PREVIOUS_TAG=$(git tag -l 'api-deploy/*' |
-            grep -E '^api-deploy/[0-9]+$' |
-            sed 's|api-deploy/||' |
-            sort -n |
-            awk -v id="$API_ID" \
-              '$1 < id { last=$1 } END { if(last) print "api-deploy/"last }')
+          PREFIX="${DEPLOY_BRANCH}/"
+          PREVIOUS_TAG=""
+          PREVIOUS_ID=0
 
-          if [ -n "$PREVIOUS_TAG" ]; then
-            git log "${PREVIOUS_TAG}..${GITHUB_SHA}" \
+          while IFS= read -r tag; do
+            ID="${tag#"$PREFIX"}"
+
+            if [[ "$ID" =~ ^[0-9]+$ ]] && (( ID < API_ID )); then
+              if (( ID > PREVIOUS_ID )); then
+                PREVIOUS_ID=$ID
+                PREVIOUS_TAG=$tag
+              fi
+            fi
+          done < <(git tag -l "${PREFIX}*")
+
+          if [[ -n "$PREVIOUS_TAG" ]]; then
+            git log "${PREVIOUS_TAG}..${DEPLOY_SHA}" \
               --pretty=format:"- %s (%h)" >> "$GITHUB_STEP_SUMMARY"
           else
-            git log -5 --pretty=format:"- %s (%h)" \
-              >> "$GITHUB_STEP_SUMMARY"
+            git log -5 "$DEPLOY_SHA" \
+              --pretty=format:"- %s (%h)" >> "$GITHUB_STEP_SUMMARY"
           fi
