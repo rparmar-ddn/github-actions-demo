@@ -54,23 +54,25 @@ jobs:
             LAST_CHANGELOG_SHA=$(git log -1 --format="%H" -- CHANGELOG.md || true)
           fi
 
-          {
-            echo "## ${SHORT_SHA} - $(date -u +%Y-%m-%d)"
-            echo ""
-            if [[ -n "$LAST_CHANGELOG_SHA" ]]; then
-              git log "${LAST_CHANGELOG_SHA}..${HEAD_SHA}" --pretty=format:"- %s (%an, %h)"
-            else
-              git log "$HEAD_SHA" --pretty=format:"- %s (%an, %h)"
-            fi
-            echo ""
-            echo ""
-          } > /tmp/changelog_entry.md
+          if [[ -n "$LAST_CHANGELOG_SHA" ]]; then
+            COMMIT_LOG=$(git log "${LAST_CHANGELOG_SHA}..${HEAD_SHA}" --pretty=format:"- %s (%an, %h)")
+          else
+            COMMIT_LOG=$(git log "$HEAD_SHA" --pretty=format:"- %s (%an, %h)")
+          fi
 
-          if [[ -z "$(grep -m1 '[^[:space:]]' /tmp/changelog_entry.md | tail -n +2)" ]]; then
+          if [[ -z "$COMMIT_LOG" ]]; then
             echo "No new commits since last changelog update, skipping."
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+
+          {
+            echo "## ${SHORT_SHA} - $(date -u +%Y-%m-%d)"
+            echo ""
+            echo "$COMMIT_LOG"
+            echo ""
+            echo ""
+          } > /tmp/changelog_entry.md
 
           touch CHANGELOG.md
           cat /tmp/changelog_entry.md CHANGELOG.md > /tmp/CHANGELOG.md
