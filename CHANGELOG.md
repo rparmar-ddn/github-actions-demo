@@ -1,3 +1,8 @@
+## main/5 - 2026-12-23
+- Commit: 919db63faa57e4c3abcd3d6d118329d314405b45
+
+- Update changelog for main/4 (919db63)
+
 ## main/4 - 2026-12-23
 - Commit: 946b9e0e48d51badfb5a9b73b796debf163b137e
 
