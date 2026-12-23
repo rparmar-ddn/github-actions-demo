@@ -82,6 +82,51 @@ jobs:
 
           git push origin "$API_TAG"
 
+      - name: Update changelog
+        env:
+          API_ID: ${{ steps.api_id.outputs.api_id }}
+          API_TAG: ${{ steps.api_id.outputs.tag }}
+          DEPLOY_SHA: ${{ steps.api_id.outputs.commit }}
+          DEPLOY_BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+
+          PREFIX="${DEPLOY_BRANCH}/"
+          PREVIOUS_TAG=""
+          PREVIOUS_ID=0
+
+          while IFS= read -r tag; do
+            ID="${tag#"$PREFIX"}"
+
+            if [[ "$ID" =~ ^[0-9]+$ ]] && (( ID < API_ID )); then
+              if (( ID > PREVIOUS_ID )); then
+                PREVIOUS_ID=$ID
+                PREVIOUS_TAG=$tag
+              fi
+            fi
+          done < <(git tag -l "${PREFIX}*")
+
+          {
+            echo "## ${API_TAG} - $(date -u +%Y-%m-%d)"
+            echo "- Commit: ${DEPLOY_SHA}"
+            echo ""
+            if [[ -n "$PREVIOUS_TAG" ]]; then
+              git log "${PREVIOUS_TAG}..${DEPLOY_SHA}" --pretty=format:"- %s (%h)"
+            else
+              git log -5 "$DEPLOY_SHA" --pretty=format:"- %s (%h)"
+            fi
+            echo ""
+            echo ""
+          } > /tmp/changelog_entry.md
+
+          touch CHANGELOG.md
+          cat /tmp/changelog_entry.md CHANGELOG.md > /tmp/CHANGELOG.md
+          mv /tmp/CHANGELOG.md CHANGELOG.md
+
+          git add CHANGELOG.md
+          git commit -m "Update changelog for ${API_TAG}"
+          git push origin "HEAD:${DEPLOY_BRANCH}"
+
       - name: Generate deployment summary
         env:
           API_ID: ${{ steps.api_id.outputs.api_id }}
