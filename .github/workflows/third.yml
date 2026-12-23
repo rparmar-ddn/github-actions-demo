@@ -88,7 +88,7 @@ jobs:
           set -euo pipefail
 
           git add CHANGELOG.md
-          git commit -m "docs: update changelog [skip ci]"
+          git commit -m "docs: update changelog ($(date -u +%Y-%m-%dT%H:%M:%SZ)) [skip ci]"
           git push origin "HEAD:${DEPLOY_BRANCH}"
 
       - name: Generate changelog summary
