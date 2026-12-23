@@ -90,3 +90,26 @@ jobs:
           git add CHANGELOG.md
           git commit -m "docs: update changelog [skip ci]"
           git push origin "HEAD:${DEPLOY_BRANCH}"
+
+      - name: Generate changelog summary
+        env:
+          DEPLOY_BRANCH: ${{ inputs.branch || github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          HEAD_SHA=$(git rev-parse HEAD)
+
+          echo "## Changelog Update Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: ${DEPLOY_BRANCH}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: ${HEAD_SHA}" >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "${{ steps.changelog.outputs.has_changes }}" == "true" && -f CHANGELOG.md ]]; then
+            echo "- Status: CHANGELOG.md updated" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "### Entry added" >> "$GITHUB_STEP_SUMMARY"
+            echo '```markdown' >> "$GITHUB_STEP_SUMMARY"
+            head -n 10 CHANGELOG.md >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- Status: No new commits since last changelog update, skipped" >> "$GITHUB_STEP_SUMMARY"
+          fi
